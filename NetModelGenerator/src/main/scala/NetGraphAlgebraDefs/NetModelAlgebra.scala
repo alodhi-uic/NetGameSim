@@ -1,10 +1,10 @@
 package NetGraphAlgebraDefs
 
-import NetGraphAlgebraDefs.NetModelAlgebra.{actionRange, connectedness, createAction, desiredReachabilityCoverage, edgeProbability, logger, maxBranchingFactor, maxDepth, maxProperties, propValueRange, statesTotal, valuableDataProbability}
+import NetGraphAlgebraDefs.NetModelAlgebra.{actionRange, connectedness, createAction, desiredReachabilityCoverage, edgeProbability, logger, maxBranchingFactor, maxDepth, maxProperties, propValueRange, statesTotal, topology, valuableDataProbability}
 import Randomizer.{SupplierOfRandomness, UniformProbGenerator}
 import Utilz.ConfigReader.getConfigEntry
 import Utilz.{CreateLogger, NGSConstants}
-import Utilz.NGSConstants.{ACTIONRANGE, ACTIONRANGEDEFAULT, ACTIONTYPE, ACTIONTYPEDEFAULT, CONNECTEDNESS, CONNECTEDNESSDEFAULT, COSTOFDETECTION, COSTOFDETECTIONDEFAULT, DEFAULTDISSIMULATIONCOEFFICIENT, DEFAULTDISTANCECOEFFICIENT, DEFAULTDISTANCESPREADTHRESHOLD, DEFAULTEDGEPROBABILITY, DEFAULTPERTURBATIONCOEFFICIENT, DESIREDREACHABILITYCOVERAGE, DESIREDREACHABILITYCOVERAGEDEFAULT, DISSIMULATIONCOEFFICIENT, DISTANCECOEFFICIENT, DISTANCESPREADTHRESHOLD, EDGEPROBABILITY, GRAPHWALKNODETERMINATIONPROBABILITY, GRAPHWALKNODETERMINATIONPROBABILITYDEFAULT, GRAPHWALKTERMINATIONPOLICY, GRAPHWALKTERMINATIONPOLICYDEFAULT, MALAPPBUDGET, MALAPPBUDGETDEFAULT, MAXBRANCHINGFACTOR, MAXBRANCHINGFACTORDEFAULT, MAXDEPTH, MAXDEPTHDEFAULT, MAXPROPERTIES, MAXPROPERTIESDEFAULT, MAXWALKPATHLENGTHCOEFF, MAXWALKPATHLENGTHCOEFFDEFAULT, NUMBEROFEXPERIMENTS, NUMBEROFEXPERIMENTSDEFAULT, PERTURBATIONCOEFFICIENT, PROPVALUERANGE, PROPVALUERANGEDEFAULT, SEED, SERVICEPENALTY, SERVICEPENALTYDEFAULT, SERVICEREWARD, SERVICEREWARDDEFAULT, SERVICEREWARDPROBABILITY, SERVICEREWARDPROBABILITYDEFAULT, STATESTOTAL, STATESTOTALDEFAULT, TARGETAPPHIGHPENALTY, TARGETAPPHIGHPENALTYDEFAULT, TARGETAPPLOWPENALTY, TARGETAPPLOWPENALTYDEFAULT, TARGETAPPSCORE, TARGETAPPSCOREDEFAULT, VALUABLEDATAPROBABILITY, VALUABLEDATAPROBABILITYDEFAULT, WALKS, WALKSDEFAULT}
+import Utilz.NGSConstants.{ACTIONRANGE, ACTIONRANGEDEFAULT, ACTIONTYPE, ACTIONTYPEDEFAULT, CONNECTEDNESS, CONNECTEDNESSDEFAULT, COSTOFDETECTION, COSTOFDETECTIONDEFAULT, DEFAULTDISSIMULATIONCOEFFICIENT, DEFAULTDISTANCECOEFFICIENT, DEFAULTDISTANCESPREADTHRESHOLD, DEFAULTEDGEPROBABILITY, DEFAULTPERTURBATIONCOEFFICIENT, DESIREDREACHABILITYCOVERAGE, DESIREDREACHABILITYCOVERAGEDEFAULT, DISSIMULATIONCOEFFICIENT, DISTANCECOEFFICIENT, DISTANCESPREADTHRESHOLD, EDGEPROBABILITY, GRAPHWALKNODETERMINATIONPROBABILITY, GRAPHWALKNODETERMINATIONPROBABILITYDEFAULT, GRAPHWALKTERMINATIONPOLICY, GRAPHWALKTERMINATIONPOLICYDEFAULT, MALAPPBUDGET, MALAPPBUDGETDEFAULT, MAXBRANCHINGFACTOR, MAXBRANCHINGFACTORDEFAULT, MAXDEPTH, MAXDEPTHDEFAULT, MAXPROPERTIES, MAXPROPERTIESDEFAULT, MAXWALKPATHLENGTHCOEFF, MAXWALKPATHLENGTHCOEFFDEFAULT, NUMBEROFEXPERIMENTS, NUMBEROFEXPERIMENTSDEFAULT, PERTURBATIONCOEFFICIENT, PROPVALUERANGE, PROPVALUERANGEDEFAULT, SEED, SERVICEPENALTY, SERVICEPENALTYDEFAULT, SERVICEREWARD, SERVICEREWARDDEFAULT, SERVICEREWARDPROBABILITY, SERVICEREWARDPROBABILITYDEFAULT, STATESTOTAL, STATESTOTALDEFAULT, TARGETAPPHIGHPENALTY, TARGETAPPHIGHPENALTYDEFAULT, TARGETAPPLOWPENALTY, TARGETAPPLOWPENALTYDEFAULT, TARGETAPPSCORE, TARGETAPPSCOREDEFAULT, VALUABLEDATAPROBABILITY, VALUABLEDATAPROBABILITYDEFAULT, TOPOLOGY, TOPOLOGYDEFAULT, TOPOLOGYHS, TOPOLOGYTREE, WALKS, WALKSDEFAULT}
 import com.google.common.graph.*
 import com.typesafe.config.ConfigFactory
 import org.slf4j.Logger
@@ -157,6 +157,67 @@ class NetModel extends NetGraphConnectednessFinalizer:
     newInitNode
   end addInitState
 
+  def generateHSRing(): Option[NetGraph] =
+    require(statesTotal >= 2, "HS ring requires at least 2 nodes")
+    logger.info(s"Generating a Hirschberg-Sinclair ring with $statesTotal nodes")
+    val nodes: Vector[NodeObject] = (0 until statesTotal).map { id =>
+      NodeObject(
+        id = id,
+        children = SupplierOfRandomness.onDemandInt(pmaxv = maxBranchingFactor, repeatable = false),
+        props = SupplierOfRandomness.onDemandInt(pmaxv = maxProperties, repeatable = false),
+        propValueRange = SupplierOfRandomness.onDemandInt(pmaxv = propValueRange, repeatable = false),
+        maxDepth = SupplierOfRandomness.onDemandInt(pmaxv = maxDepth, repeatable = false),
+        maxBranchingFactor = SupplierOfRandomness.onDemandInt(pmaxv = maxBranchingFactor, repeatable = false),
+        maxProperties = SupplierOfRandomness.onDemandInt(pmaxv = maxProperties, repeatable = false),
+        storedValue = SupplierOfRandomness.onDemandReal(repeatable = false),
+        valuableData = SupplierOfRandomness.`YesOrNo?`(valuableDataProbability)()
+      )
+    }.toVector
+    nodes.foreach { node =>
+      if !stateMachine.addNode(node) then logger.error(s"Could not add HS ring node with id ${node.id}")
+    }
+    val n = nodes.length
+    nodes.foreach { node =>
+      val cw  = nodes((node.id + 1) % n)
+      val ccw = nodes((node.id - 1 + n) % n)
+      stateMachine.putEdgeValue(node, cw,  createAction(node, cw))
+      stateMachine.putEdgeValue(node, ccw, createAction(node, ccw))
+    }
+    logger.info(s"Generated HS ring with ${stateMachine.nodes().size()} nodes and ${stateMachine.edges().size()} edges")
+    Some(NetGraph(stateMachine, nodes(0)))
+  end generateHSRing
+
+  def generateTree(): Option[NetGraph] =
+    require(statesTotal >= 2, "Tree topology requires at least 2 nodes")
+    logger.info(s"Generating a random tree with $statesTotal nodes")
+    val nodes: Vector[NodeObject] = (0 until statesTotal).map { id =>
+      NodeObject(
+        id = id,
+        children = SupplierOfRandomness.onDemandInt(pmaxv = maxBranchingFactor, repeatable = false),
+        props = SupplierOfRandomness.onDemandInt(pmaxv = maxProperties, repeatable = false),
+        propValueRange = SupplierOfRandomness.onDemandInt(pmaxv = propValueRange, repeatable = false),
+        maxDepth = SupplierOfRandomness.onDemandInt(pmaxv = maxDepth, repeatable = false),
+        maxBranchingFactor = SupplierOfRandomness.onDemandInt(pmaxv = maxBranchingFactor, repeatable = false),
+        maxProperties = SupplierOfRandomness.onDemandInt(pmaxv = maxProperties, repeatable = false),
+        storedValue = SupplierOfRandomness.onDemandReal(repeatable = false),
+        valuableData = SupplierOfRandomness.`YesOrNo?`(valuableDataProbability)()
+      )
+    }.toVector
+    nodes.foreach { node =>
+      if !stateMachine.addNode(node) then logger.error(s"Could not add tree node with id ${node.id}")
+    }
+    // For each node i > 0, connect bidirectionally to a random parent in 0..i-1
+    // This guarantees a valid tree: n nodes, n-1 edges, no cycles, fully connected
+    nodes.tail.foreach { node =>
+      val parentId = SupplierOfRandomness.onDemandInt(pmaxv = node.id, repeatable = false)
+      val parent   = nodes(parentId)
+      stateMachine.putEdgeValue(parent, node,   createAction(parent, node))
+      stateMachine.putEdgeValue(node,   parent, createAction(node, parent))
+    }
+    logger.info(s"Generated tree with ${stateMachine.nodes().size()} nodes and ${stateMachine.edges().size()} edges")
+    Some(NetGraph(stateMachine, nodes(0)))
+  end generateTree
+
 object NetModelAlgebra:
   val logger:Logger = CreateLogger(classOf[NetModel])
 
@@ -180,6 +241,7 @@ object NetModelAlgebra:
   val graphWalkTerminationPolicy: String = getConfigEntry(NGSConstants.configNetGameModel,GRAPHWALKTERMINATIONPOLICY, GRAPHWALKTERMINATIONPOLICYDEFAULT)
   val graphWalkNodeTerminationProbability: Double = getConfigEntry(NGSConstants.configNetGameModel,GRAPHWALKNODETERMINATIONPROBABILITY, GRAPHWALKNODETERMINATIONPROBABILITYDEFAULT)
   val valuableDataProbability: Double = getConfigEntry(NGSConstants.configNetGameModel,VALUABLEDATAPROBABILITY, VALUABLEDATAPROBABILITYDEFAULT)
+  val topology: String = getConfigEntry(NGSConstants.configNetGameModel, TOPOLOGY, TOPOLOGYDEFAULT)
   val outputDirectory: String = {
     val defDir = new java.io.File(".").getCanonicalPath
     logger.info(s"Default output directory: $defDir")
@@ -207,7 +269,11 @@ object NetModelAlgebra:
 
   def getFields: Map[String, Double] = this.getClass.getDeclaredFields.filter(field => field.getType == classOf[Double]).map(field => field.getName -> field.get(this).asInstanceOf[Double]).toMap[String, Double] ++  this.getClass.getDeclaredFields.filter(field => field.getType == classOf[Int]).map(field => field.getName -> field.get(this).toString.toDouble).toMap[String, Double]
 
-  def apply(forceLinkOrphans: Boolean = true): Option[NetGraph] = new NetModel().generateModel(forceLinkOrphans)
+  def apply(forceLinkOrphans: Boolean = true, topologyOverride: Option[String] = None): Option[NetGraph] =
+    topologyOverride.getOrElse(topology) match
+      case TOPOLOGYHS   => new NetModel().generateHSRing()
+      case TOPOLOGYTREE => new NetModel().generateTree()
+      case _            => new NetModel().generateModel(forceLinkOrphans)
   def apply(nodes: List[NodeObject], edges: List[Action]): Option[NetGraph] = new NetModel().generateModel(nodes, edges)
 
   def createAction(from: NodeObject, to: NodeObject): Action =

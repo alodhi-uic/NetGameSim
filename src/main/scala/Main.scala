@@ -26,7 +26,19 @@ object Main:
 
   def main(args: Array[String]): Unit =
     import scala.jdk.CollectionConverters.*
-    val outGraphFileName = if args.isEmpty then NGSConstants.OUTPUTFILENAME() else args(0).concat(NGSConstants.DEFOUTFILEEXT)
+
+    // Parse topology flag — overrides application.conf topology setting.
+    // Add a new topology by adding a case here and implementing it in NetModelAlgebra.
+    val topologyOverride: Option[String] = args.collectFirst {
+      case "-hs"     => NGSConstants.TOPOLOGYHS
+      case "-TLE"    => NGSConstants.TOPOLOGYTREE
+      case "-random" => NGSConstants.TOPOLOGYDEFAULT
+    }
+    topologyOverride.foreach(t => logger.info(s"Topology flag detected: $t"))
+
+    // Non-flag args are treated as the output filename
+    val fileArg = args.filterNot(_.startsWith("-")).headOption
+    val outGraphFileName = fileArg.map(_.concat(NGSConstants.DEFOUTFILEEXT)).getOrElse(NGSConstants.OUTPUTFILENAME())
     val perturbedOutGraphFileName = outGraphFileName.concat(".perturbed")
     logger.info(s"Output graph file is $outputDirectory$outGraphFileName and its perturbed counterpart is $outputDirectory$perturbedOutGraphFileName")
     logger.info(s"The netgraphsim program is run at the host $hostName with the following IP addresses:")
@@ -48,7 +60,7 @@ object Main:
       config.getConfig("NGSimulator").entrySet().forEach(e => logger.info(s"key: ${e.getKey} value: ${e.getValue.unwrapped()}"))
       logger.info("for the NetModel entry")
       config.getConfig("NGSimulator").getConfig("NetModel").entrySet().forEach(e => logger.info(s"key: ${e.getKey} value: ${e.getValue.unwrapped()}"))
-      NetModelAlgebra()
+      NetModelAlgebra(topologyOverride = topologyOverride)
 
     if g.isEmpty then logger.error("Failed to generate a graph. Exiting...")
     else

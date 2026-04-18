@@ -65,6 +65,10 @@ object NGSConstants:
   val GRAPHWALKNODETERMINATIONPROBABILITYDEFAULT = 0.05d
   val VALUABLEDATAPROBABILITY = "valuableDataProbability"
   val VALUABLEDATAPROBABILITYDEFAULT = 0.001d
+  val TOPOLOGY = "topology"
+  val TOPOLOGYDEFAULT = "random"
+  val TOPOLOGYHS = "hirschbergsinclair"
+  val TOPOLOGYTREE = "tree"
   val DEFOUTFILEEXT = ".ngs"
   val OUTPUTDIRECTORY = "outputDirectory"
   def OUTPUTFILENAME(ext: String = DEFOUTFILEEXT): String =
